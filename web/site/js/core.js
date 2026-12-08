@@ -214,7 +214,7 @@ const NAV=[
   ['Setup',[['marketplace','cart','Marketplace'],['settings','gear','Settings'],['ai-media-library','img','AI Media Library']]],
 ];
 /* pages taken out of the side menu (still reachable by link, nothing deleted) */
-const NAV_HIDDEN=new Set(['website-builder','ai-media-studio','ai-marketing','reservations','marketplace','ai-media-library']);
+const NAV_HIDDEN=window.NAV_HIDDEN=new Set(['website-builder','ai-media-studio','ai-marketing','reservations','marketplace','ai-media-library']);
 function renderNav(active){
   const grp=active.split('-')[0];
   $('#nav').innerHTML=NAV.map(([g,items])=>[g,items.filter(x=>!NAV_HIDDEN.has(x[0]))]).filter(([g,items])=>items.length).map(([g,items])=>`<div class="nav-group">${g?`<div class="eyebrow">${g}</div>`:''}${items.map(([k,i,l,n])=>{const on=active===k||active.startsWith(k);return `<a href="#${k}" class="${on?'on':''}" title="${l}"><span class="tile">${ic(i)}</span><span class="lbl">${l}</span>${n?'<span class="new">New</span>':''}</a>`}).join('')}</div>`).join('');
