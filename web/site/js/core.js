@@ -213,9 +213,11 @@ const NAV=[
   ['Insights',[['reports','trend','Reports']]],
   ['Setup',[['marketplace','cart','Marketplace'],['settings','gear','Settings'],['ai-media-library','img','AI Media Library']]],
 ];
+/* pages taken out of the side menu (still reachable by link, nothing deleted) */
+const NAV_HIDDEN=new Set(['website-builder','ai-media-studio','ai-marketing','reservations','marketplace','ai-media-library']);
 function renderNav(active){
   const grp=active.split('-')[0];
-  $('#nav').innerHTML=NAV.map(([g,items])=>`<div class="nav-group">${g?`<div class="eyebrow">${g}</div>`:''}${items.map(([k,i,l,n])=>{const on=active===k||active.startsWith(k);return `<a href="#${k}" class="${on?'on':''}" title="${l}"><span class="tile">${ic(i)}</span><span class="lbl">${l}</span>${n?'<span class="new">New</span>':''}</a>`}).join('')}</div>`).join('');
+  $('#nav').innerHTML=NAV.map(([g,items])=>[g,items.filter(x=>!NAV_HIDDEN.has(x[0]))]).filter(([g,items])=>items.length).map(([g,items])=>`<div class="nav-group">${g?`<div class="eyebrow">${g}</div>`:''}${items.map(([k,i,l,n])=>{const on=active===k||active.startsWith(k);return `<a href="#${k}" class="${on?'on':''}" title="${l}"><span class="tile">${ic(i)}</span><span class="lbl">${l}</span>${n?'<span class="new">New</span>':''}</a>`}).join('')}</div>`).join('');
 }
 function shell(){
   document.body.insertAdjacentHTML('afterbegin',`
@@ -349,7 +351,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'){close();$$('.dd.ope
 /* global search */
 function bindSearch(){const inp=$('#globalSearch'),box=$('#searchResults');
   inp.addEventListener('input',()=>{const q=inp.value.trim().toLowerCase();if(!q){box.style.display='none';return}
-    const pages=[['Dashboard','dashboard'],['Menus','menu-management'],['Modifiers','menu-modifiers'],['Translation Center','translation-center'],['In-App Promotions','in-app-promotions'],['Orders','orders'],['All Orders','orders-all'],['Ordering Settings','orders-settings'],['Customers','engagement-customers'],['Promo Codes','engagement-promo-codes'],['Reviews','engagement-reviews'],['Feedbacks','feedbacks'],['Reports','reports'],['Settings','settings'],['Tables','settings-operations'],['QR Codes','settings-qr'],['Marketplace','marketplace'],['AI Media Studio','ai-media-studio'],['AI Reports','ai-reports'],['AI Brand Kit','brand-kit'],['AI Website Builder','website-builder']].filter(p=>p[0].toLowerCase().includes(q)).map(p=>`<a href="#${p[1]}">${ic('chev','sm')}${p[0]}<small class="muted" style="margin-left:auto">Page</small></a>`);
+    const pages=[['Dashboard','dashboard'],['Menus','menu-management'],['Modifiers','menu-modifiers'],['Translation Center','translation-center'],['In-App Promotions','in-app-promotions'],['Orders','orders'],['All Orders','orders-all'],['Ordering Settings','orders-settings'],['Customers','engagement-customers'],['Promo Codes','engagement-promo-codes'],['Reviews','engagement-reviews'],['Feedbacks','feedbacks'],['Reports','reports'],['Settings','settings'],['Tables','settings-operations'],['QR Codes','settings-qr'],['Marketplace','marketplace'],['AI Media Studio','ai-media-studio'],['AI Reports','ai-reports'],['AI Brand Kit','brand-kit'],['AI Website Builder','website-builder']].filter(p=>!NAV_HIDDEN.has(p[1])).filter(p=>p[0].toLowerCase().includes(q)).map(p=>`<a href="#${p[1]}">${ic('chev','sm')}${p[0]}<small class="muted" style="margin-left:auto">Page</small></a>`);
     const items=[];(App.state.menus||[]).forEach(m=>m.sections.forEach(s=>s.items.forEach(i=>{if(i.name.toLowerCase().includes(q)&&items.length<8)items.push(`<a href="#menu-editor--${m.id}" data-q="${esc(i.name)}">${ic('menu','sm')}${esc(i.name)}<small class="muted" style="margin-left:auto">${esc(m.name)}</small></a>`)})));
     box.innerHTML=[...pages,...items].join('')||'<div class="empty" style="padding:16px">No results</div>';box.style.display='block'});
   inp.addEventListener('blur',()=>setTimeout(()=>box.style.display='none',200))}
