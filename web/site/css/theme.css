@@ -188,8 +188,21 @@ body.dark{--page:#0f0f12;--bg:#0f0f12;--surface:#17171c;--line:#2a2a33;--border:
   #view .bars .b{flex:1 0 24px}
   #view .preview{overflow:hidden}
   #view .phone{max-width:100%}
-  html body .ed-sections .item{grid-template-columns:16px 36px minmax(0,1fr) 76px 40px;gap:8px;padding:10px 12px}
-  html body .ed-sections .item .thumb{width:36px;height:36px;font-size:12px}
+  /* phone: two-line dish rows – [tick][photo][name ⋮] then [price][on/off] under the name */
+  html body .ed-sections .item{grid-template-columns:18px 48px minmax(0,1fr) 40px;grid-template-areas:"ck th nm mo" "ck th pr tg";column-gap:10px;row-gap:6px;padding:12px}
+  html body .ed-sections .item>:nth-child(1){grid-area:ck}
+  html body .ed-sections .item>.drag{display:none}
+  html body .ed-sections .item>:nth-child(3){grid-area:th;width:48px;height:48px;font-size:12px;align-self:center}
+  html body .ed-sections .item>:nth-child(4){grid-area:nm}
+  html body .ed-sections .item>.ed-price{grid-area:pr;justify-self:start;width:104px}
+  html body .ed-sections .item>:nth-child(6){grid-area:tg;justify-self:end}
+  html body .ed-sections .item>:nth-child(7){grid-area:mo;justify-self:end}
+  /* phone: category header – no drag handle/dot/score, smaller gaps, title can use two lines */
+  html body .ed-sections .sec-head{gap:8px;padding:12px}
+  html body .ed-sections .sec-head>.drag,html body .ed-sections .sec-head>.ed-dot,html body .ed-sections .sec-head .score{display:none}
+  html body .ed-sections .sec-head h3{font-size:15px;line-height:19px;overflow-wrap:anywhere}
+  html body .ed-sections .sec-head>.thumb{width:36px!important;height:36px!important;flex:none}
+  html body .ed-sections .sec-head .iconbtn,html body .ed-sections .sec-head .more>button{width:34px;height:34px}
   html body .ed-sections .item .score{display:none}
   html body .ed-sections .item .nm{white-space:normal!important;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;font-size:13.5px;line-height:18px}
   html body .ed-sections .item .ed-price input{font-size:13px;padding:0 4px}
