@@ -80,6 +80,7 @@ App.route('menu-editor',id=>{
     <div class="editor"><div style="min-width:0">
       <div id="edScore">${scoreHTML()}</div>
       <div id="edAddons">${addonsHTML()}</div>
+      <div id="edBulkPh">${bulkPhotoHTML()}</div>
       <div id="edGen">${genHTML()}</div>
       <div style="display:flex;gap:10px;margin-bottom:14px">
         <label class="search" style="background:#fff;max-width:none;flex:1">${ic('search','sm')}<input id="edSearch" placeholder="Search for a section or item" value="${esc(q)}" data-input="ed-search"></label>
@@ -241,7 +242,7 @@ function rScore(){const e=$('#edScore');if(e)e.innerHTML=scoreHTML()}
 function rGen(){const e=$('#edGen');if(e)e.innerHTML=genHTML()}
 function rSide(){const e=$('#edSide');if(e)e.innerHTML=sideHTML()}
 function rHead(){const a=$('#edMeta'),b=$('#edStatus');if(a)a.textContent=metaText();if(b)b.innerHTML=statusPill()}
-function refresh(){if(!$('#edSecs'))return;rHead();rScore();rGen();rBulk();rSecs();rSide()}
+function refresh(){if(!$('#edSecs'))return;rHead();rScore();rGen();{const b=$('#edBulkPh');if(b)b.innerHTML=bulkPhotoHTML()}rBulk();rSecs();rSide()}
 
 /* ---------- toggles & simple actions ---------- */
 A('ed-score-toggle',()=>{scoreOpen=!scoreOpen;rScore()});
@@ -263,6 +264,65 @@ async function aiPhoto(id){const P=window.PQ||{};
   if(r&&r.error){let msg='The AI couldn\'t make this photo.';try{const j=await r.error.context.json();if(j&&j.error)msg=j.error}catch(e){}return {error:msg}}
   const url=r&&r.data&&r.data.url;if(!url)return {error:'No photo returned'};
   i.img=url;i.imgs=[...(i.imgs||[]),url];i.photo=true;return {url}}
+/* ---------- bulk photo upload: pick or drop many pictures, match each to a dish by its file name, review, upload ---------- */
+function bulkPhotoHTML(){const it=allItems(),miss=it.filter(i=>!i.photo).length;
+  return `<div class="card" id="bpCard" style="margin-bottom:14px;padding:14px 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+   <span class="itile" style="width:40px;height:40px">${ic('img')}</span>
+   <span style="flex:1;min-width:220px"><strong style="color:var(--ink);display:block">Bulk upload photos</strong><span class="muted" style="font-size:13px">Name each picture after its dish (e.g. <em>shakshuka.jpg</em>, <em>eggs-florentine.png</em>) – we match them automatically. Drop files here or choose them. ${miss?`${miss} item${miss>1?'s':''} without a photo.`:''}</span></span>
+   <label class="btn primary" style="cursor:pointer">${ic('upload','sm')}Choose photos<input type="file" id="bpIn" accept="image/*" multiple hidden></label></div>`}
+const BP_NOISE=new Set(['img','image','dsc','dscn','pic','photo','photos','picture','final','copy','edit','edited','new','web','small','large','hd','jpg','jpeg','png','webp','heic','the','and','with','of','a','an','v','vg','vs','ve','vo','s','n','d','gf','df','h','e','se','f']);
+const bpNorm=s=>String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/\.[a-z0-9]{2,5}$/,'').replace(/\((?:v|vg|ve|vs|vo|s|n|d|gf|df|h|e|se|f)\)/g,' ').replace(/&/g,' and ').replace(/['’]/g,'').replace(/[^a-z0-9]+/g,' ').trim();
+const bpToks=s=>bpNorm(s).split(' ').filter(w=>w&&!BP_NOISE.has(w)&&!/^\d{3,}$/.test(w)&&!/^(img|dsc|pxl|screenshot)\d*$/.test(w));
+function bpLev(a,b){if(Math.abs(a.length-b.length)>1)return 2;const d=[...Array(b.length+1).keys()];for(let i=1;i<=a.length;i++){let p=d[0];d[0]=i;for(let j=1;j<=b.length;j++){const t=d[j];d[j]=Math.min(d[j]+1,d[j-1]+1,p+(a[i-1]===b[j-1]?0:1));p=t}}return d[b.length]}
+const bpSame=(x,y)=>x===y||(x.length>=4&&y.length>=4&&(x.startsWith(y)||y.startsWith(x)))||(x.length>=5&&y.length>=5&&bpLev(x,y)<=1)||(x.replace(/s$/,'')===y.replace(/s$/,''));
+function bpScore(file,item){const f=bpToks(file),n=bpToks(item);if(!f.length||!n.length)return 0;
+  const fj=f.join(' '),nj=n.join(' ');if(fj===nj)return 1;
+  let hit=0;n.forEach(w=>{if(f.some(x=>bpSame(x,w)))hit++});let hitF=0;f.forEach(x=>{if(n.some(w=>bpSame(x,w)))hitF++});
+  const dice=(hit+hitF)/(n.length+f.length);return (fj.includes(nj)||nj.includes(fj))?Math.max(dice,.85):dice}
+function bpMatch(files){const items=allItems();const pairs=[];
+  files.forEach((f,fi)=>items.forEach(i=>{const sc=bpScore(f.name,i.name);if(sc>=.5)pairs.push({fi,id:i.id,sc})}));
+  pairs.sort((a,b)=>b.sc-a.sc);const usedF=new Set(),usedI=new Set(),out=files.map(()=>({id:'',sc:0}));
+  pairs.forEach(p=>{if(usedF.has(p.fi)||usedI.has(p.id))return;usedF.add(p.fi);usedI.add(p.id);out[p.fi]={id:p.id,sc:p.sc}});return out}
+async function bpShrink(f){if(!/^image\/(jpeg|png|webp)$/.test(f.type)||f.size<700*1024)return f;
+  try{const bm=await createImageBitmap(f);const k=Math.min(1,1600/Math.max(bm.width,bm.height));const c=document.createElement('canvas');c.width=Math.round(bm.width*k);c.height=Math.round(bm.height*k);
+    const x=c.getContext('2d');if(f.type==='image/png'){x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height)}x.drawImage(bm,0,0,c.width,c.height);
+    const b=await new Promise(r=>c.toBlob(r,'image/jpeg',.86));return b&&b.size<f.size?new File([b],f.name.replace(/\.\w+$/,'.jpg'),{type:'image/jpeg'}):f}catch(e){return f}}
+function bpReview(list){list=[...list];const heic=list.filter(f=>/\.(heic|heif)$/i.test(f.name)||/hei[cf]/.test(f.type)).length;list=list.filter(f=>!/\.(heic|heif)$/i.test(f.name)&&!/hei[cf]/.test(f.type)&&(/^image\//.test(f.type)||/\.(jpe?g|png|webp|gif)$/i.test(f.name)));
+  if(heic)toast(`${heic} HEIC photo${heic>1?'s':''} skipped – save them as JPG first (iPhone: Settings → Camera → Formats → Most Compatible)`);if(!list.length)return heic?null:toast('Choose image files');
+  if(list.length>200)return toast('Up to 200 photos at a time');
+  const m=bpMatch(list),urls=list.map(f=>URL.createObjectURL(f));
+  const opts=sel=>`<option value="">— Skip this photo —</option>`+M.sections.map(s=>`<optgroup label="${esc(s.name)}">${s.items.map(i=>`<option value="${i.id}"${i.id===sel?' selected':''}>${esc(i.name)}${i.photo?' · has photo':''}</option>`).join('')}</optgroup>`).join('');
+  const found=m.filter(x=>x.id).length;
+  App.modal({title:'Match photos to dishes',wide:true,body:`<p style="margin:0 0 12px">${found} of ${list.length} photo${list.length>1?'s':''} matched by file name. Check each one – change the dish or choose <b>Skip</b>. Nothing uploads until you press <b>Upload</b>.</p>
+   <div style="max-height:56vh;overflow:auto;border:1px solid var(--border);border-radius:12px">${list.map((f,k)=>{const sc=m[k].sc;const pill=!m[k].id?UI.pill('No match','warn'):sc>=.85?UI.pill('Match','ok'):UI.pill('Check','');
+     return `<div style="display:flex;gap:12px;align-items:center;padding:10px 12px;border-bottom:1px solid var(--border)">
+      <img src="${urls[k]}" alt="" style="width:56px;height:56px;object-fit:cover;border-radius:10px;flex:none;background:var(--page)">
+      <span style="flex:1;min-width:0"><span style="display:block;font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${esc(f.name)}">${esc(f.name)}</span>
+       <select class="input" data-bp="${k}" style="margin-top:4px;height:36px;width:100%">${opts(m[k].id)}</select></span>${pill}</div>`}).join('')}</div>
+   <label style="display:flex;gap:8px;align-items:center;margin-top:12px;font-size:13.5px"><input type="checkbox" id="bpRep" checked style="accent-color:var(--brand-700)">Replace the main photo on dishes that already have one</label>`,
+   footer:`<button class="btn secondary" data-close>Cancel</button><button class="btn primary" id="bpGo">${ic('upload','sm')}Upload</button>`});
+  const upd=()=>{const n=$$('[data-bp]').filter(s=>s.value).length;const b=$('#bpGo');b.disabled=!n;b.innerHTML=`${ic('upload','sm')}Upload ${n} photo${n===1?'':'s'}`};
+  $$('[data-bp]').forEach(s=>s.onchange=()=>{const dup=$$('[data-bp]').filter(x=>x!==s&&x.value&&x.value===s.value);if(s.value&&dup.length){dup.forEach(x=>x.value='');toast('That dish was picked for another photo – moved here')}upd()});upd();
+  $('#bpGo').onclick=async()=>{const P=window.PQ||{};if(!P.sb||!P.CTX||P.CTX.siteId==='all')return toast('Open a location first');
+    const jobs=$$('[data-bp]').filter(s=>s.value).map(s=>({f:list[+s.dataset.bp],id:s.value}));const rep=$('#bpRep').checked;
+    let done=0,fail=0,skip=0,lastErr='';
+    App.modal({title:'Uploading photos',body:`<div id="bpProg"></div>`,footer:''});
+    const paint=()=>{const b=$('#bpProg');if(b)b.innerHTML=`<div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:6px"><span>${done+fail+skip} of ${jobs.length}</span><span class="muted">${fail?fail+' failed':''}</span></div><div style="height:8px;border-radius:9px;background:var(--page);overflow:hidden"><i style="display:block;height:100%;width:${Math.round((done+fail+skip)/jobs.length*100)}%;background:var(--brand-700)"></i></div>`};paint();
+    const q=[...jobs];const worker=async()=>{while(q.length){const j=q.shift();const {i}=findItem(j.id);
+      if(!i||(i.photo&&i.img&&!rep)){skip++;paint();continue}
+      try{const f=await bpShrink(j.f);const ext=(f.type.split('/')[1]||'jpg').replace('jpeg','jpg').replace(/[^a-z0-9]/g,'');
+        const path=`${P.CTX.siteId}/up-${Date.now()}-${Math.random().toString(36).slice(2,8)}.${ext}`;
+        const {error}=await P.sb.storage.from('qrmenu').upload(path,f,{contentType:f.type||'image/jpeg',upsert:false});if(error)throw error;
+        const url=P.sb.storage.from('qrmenu').getPublicUrl(path).data.publicUrl;const old=i.img;
+        i.img=url;i.imgs=[url,...(i.imgs||[]).filter(u=>u!==url&&!(rep&&u===old))];i.photo=true;done++}
+      catch(e){fail++;lastErr=e&&e.message||'Upload failed'}paint()}};
+    await Promise.all([worker(),worker(),worker()]);urls.forEach(u=>URL.revokeObjectURL(u));App.close();refresh();window.PQ&&PQ.paintThumbs&&PQ.paintThumbs();
+    if(fail&&!done)App.modal({title:'Bulk upload',body:`<p style="margin:0">${esc(lastErr)}</p>`,footer:'<button class="btn primary" data-close>OK</button>'});
+    else toast(`${done} photo${done===1?'':'s'} added${skip?` · ${skip} skipped (already had a photo)`:''}${fail?` · ${fail} failed`:''}`)}}
+document.addEventListener('change',e=>{if(e.target&&e.target.id==='bpIn'){const fs=[...e.target.files];e.target.value='';bpReview(fs)}});
+document.addEventListener('dragover',e=>{const c=e.target.closest&&e.target.closest('#bpCard');if(c&&e.dataTransfer&&[...e.dataTransfer.types].includes('Files')){e.preventDefault();c.style.outline='2px dashed var(--brand-700)'}});
+document.addEventListener('dragleave',e=>{const c=e.target.closest&&e.target.closest('#bpCard');if(c)c.style.outline=''});
+document.addEventListener('drop',e=>{const c=e.target.closest&&e.target.closest('#bpCard');if(!c||!e.dataTransfer||!e.dataTransfer.files.length)return;e.preventDefault();c.style.outline='';bpReview(e.dataTransfer.files)});
 let genBusy=false;
 async function aiPhotos(ids){if(genBusy)return;const P=window.PQ||{};if(!P.sb||!P.CTX||P.CTX.siteId==='all')return toast('Open a location first');
   genBusy=true;let done=0,fail=0,lastErr='',stop=false;const total=ids.length;
